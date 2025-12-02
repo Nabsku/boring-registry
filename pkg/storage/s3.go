@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"path"
 	"path/filepath"
@@ -508,6 +509,7 @@ func WithS3RequestChecksumCalculation(mode string) S3StorageOption {
 	return func(s *S3Storage) {
 		if mode == "" {
 			s.requestChecksumCalculation = aws.RequestChecksumCalculationUnset
+			return
 		}
 
 		if mode == "RequestChecksumCalculationWhenSupported" {
@@ -523,6 +525,7 @@ func WithS3ResponseChecksumValidation(mode string) S3StorageOption {
 	return func(s *S3Storage) {
 		if mode == "" {
 			s.responseChecksumValidation = aws.ResponseChecksumValidationUnset
+			return
 		}
 
 		if mode == "ResponseChecksumValidationWhenProvided" {
@@ -569,10 +572,12 @@ func NewS3Storage(ctx context.Context, bucket string, options ...S3StorageOption
 	}
 
 	if s.requestChecksumCalculation != 0 {
+		slog.Debug("Setting request checksum calculation", slog.String("mode", fmt.Sprintf("%d", s.requestChecksumCalculation)))
 		configLoadOptions = append(configLoadOptions, config.WithRequestChecksumCalculation(s.requestChecksumCalculation))
 	}
 
 	if s.responseChecksumValidation != 0 {
+		slog.Debug("Setting response checksum validation", slog.String("mode", fmt.Sprintf("%d", s.responseChecksumValidation)))
 		configLoadOptions = append(configLoadOptions, config.WithResponseChecksumValidation(s.responseChecksumValidation))
 	}
 

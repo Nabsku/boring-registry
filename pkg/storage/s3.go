@@ -53,18 +53,20 @@ type s3PresignClientAPI interface {
 // S3Storage is a Storage implementation backed by S3.
 // S3Storage implements module.Storage, provider.Storage, and mirror.Storage
 type S3Storage struct {
-	client              s3ClientAPI
-	presignClient       s3PresignClientAPI
-	downloader          s3DownloaderAPI
-	uploader            s3UploaderAPI
-	bucket              string
-	bucketPrefix        string
-	bucketRegion        string
-	bucketEndpoint      string
-	moduleArchiveFormat string
-	forcePathStyle      bool
-	signedURLExpiry     time.Duration
-	clientLogMode       aws.ClientLogMode
+	client                     s3ClientAPI
+	presignClient              s3PresignClientAPI
+	downloader                 s3DownloaderAPI
+	uploader                   s3UploaderAPI
+	bucket                     string
+	bucketPrefix               string
+	bucketRegion               string
+	bucketEndpoint             string
+	moduleArchiveFormat        string
+	forcePathStyle             bool
+	signedURLExpiry            time.Duration
+	clientLogMode              aws.ClientLogMode
+	requestChecksumCalculation aws.RequestChecksumCalculation
+	responseChecksumValidation aws.ResponseChecksumValidation
 }
 
 // GetModule retrieves information about a module from the S3 storage.
@@ -501,6 +503,36 @@ func WithS3ClientLogMode(logMode string) S3StorageOption {
 	}
 }
 
+// WithS3RequestChecksumCalculation configures the request checksum calculation mode for the AWS client
+func WithS3RequestChecksumCalculation(mode string) S3StorageOption {
+	return func(s *S3Storage) {
+		if mode == "" {
+			s.requestChecksumCalculation = aws.RequestChecksumCalculationUnset
+		}
+
+		if mode == "RequestChecksumCalculationWhenSupported" {
+			s.requestChecksumCalculation = aws.RequestChecksumCalculationWhenSupported
+		} else {
+			s.requestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
+		}
+	}
+}
+
+// WithS3ResponseChecksumValidation configures the response checksum validation mode for the AWS client
+func WithS3ResponseChecksumValidation(mode string) S3StorageOption {
+	return func(s *S3Storage) {
+		if mode == "" {
+			s.responseChecksumValidation = aws.ResponseChecksumValidationUnset
+		}
+
+		if mode == "ResponseChecksumValidationWhenProvided" {
+			s.responseChecksumValidation = aws.ResponseChecksumValidationWhenSupported
+		} else {
+			s.responseChecksumValidation = aws.ResponseChecksumValidationWhenRequired
+		}
+	}
+}
+
 // NewS3Storage returns a fully initialized S3 storage.
 func NewS3Storage(ctx context.Context, bucket string, options ...S3StorageOption) (Storage, error) {
 	// Required- and default-values should be set here
@@ -534,6 +566,14 @@ func NewS3Storage(ctx context.Context, bucket string, options ...S3StorageOption
 	}
 	if s.clientLogMode != 0 {
 		configLoadOptions = append(configLoadOptions, config.WithClientLogMode(s.clientLogMode))
+	}
+
+	if s.requestChecksumCalculation != 0 {
+		configLoadOptions = append(configLoadOptions, config.WithRequestChecksumCalculation(s.requestChecksumCalculation))
+	}
+
+	if s.responseChecksumValidation != 0 {
+		configLoadOptions = append(configLoadOptions, config.WithResponseChecksumValidation(s.responseChecksumValidation))
 	}
 
 	cfg, err := config.LoadDefaultConfig(ctx, configLoadOptions...)

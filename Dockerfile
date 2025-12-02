@@ -1,25 +1,18 @@
-# ARG before first stage to share the value across multiple stages
-ARG BASEDIR=/go/src/github.com/boring-registry/boring-registry
+FROM vanreg.itsg.de/hub.docker.com/golang:1.24.4-alpine as builder
+ARG VERSION=latest
 
-FROM golang:1.25 AS build
+COPY dist/boring-registry_${VERSION}_linux_amd64.tar.gz /tmp/boring_registry.tar.gz
 
-ARG VERSION
-ARG GIT_COMMIT
-ARG BUILD_TIMESTAMP
-ARG BASEDIR # use the default value
+RUN tar -xzf /tmp/boring_registry.tar.gz -C /tmp && \
+    mv /tmp/boring-registry /boring-registry \
+    && chmod +x /boring-registry
 
-WORKDIR ${BASEDIR}
+FROM vanreg.itsg.de/gcr.io/distroless/static-debian12:nonroot@sha256:e8a4044e0b4ae4257efa45fc026c0bc30ad320d43bd4c1a7d5271bd241e386d0
+ARG VERSION=latest
 
-COPY . ${BASEDIR}
-RUN CGO_ENABLED=0 go build -ldflags "-s -w \
-    -X github.com/boring-registry/boring-registry/version.Version=${VERSION} \
-    -X github.com/boring-registry/boring-registry/version.Commit=${GIT_COMMIT} \
-    -X github.com/boring-registry/boring-registry/version.Date=${BUILD_TIMESTAMP}"
+LABEL maintainer="Test"
+LABEL org.opencontainers.image.source="gcr.io/distroless/static-debian12:nonroot"
+LABEL org.opencontainers.image.title="boring-registry"
+LABEL org.opencontainers.image.version=${VERSION}
 
-FROM gcr.io/distroless/base:nonroot
-
-ARG BASEDIR
-COPY --from=build ${BASEDIR}/boring-registry /
-
-ENTRYPOINT ["/boring-registry"]
-CMD ["server"]
+COPY --from=builder /boring-registry /boring-registry

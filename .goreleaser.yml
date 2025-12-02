@@ -1,40 +1,33 @@
 version: 2
+
+gitlab_urls:
+  api: https://git.itsg.de/api/v4/
+  download: https://git.itsg.de
+  skip_tls_verify: false
+  use_package_registry: false
+  use_job_token: false
+
 before:
   hooks:
-    - go mod download
+    - go mod tidy
+
+env:
+  - CGO_ENABLED=0
+  - GOPROXY=https://nexus.ccdmz.io/repository/go-proxy
+
 builds:
-  - main: main.go
-    binary: boring-registry
-    env:
-      - CGO_ENABLED=0
-    goos:
-      - linux
-      - windows
-      - darwin
-    goarch:
-      - amd64
-      - arm64
-    ldflags:
+  - ldflags:
+      - -X main.version={{ .Version }}
+      - -X main.commit={{ .ShortCommit }}
+      - -X main.date={{ .CommitTimestamp }}
       - -s
       - -w
-      - -X github.com/boring-registry/boring-registry/version.Version={{.Version}}
-      - -X github.com/boring-registry/boring-registry/version.Commit={{.Commit}}
-      - -X github.com/boring-registry/boring-registry/version.Date={{.Date}}
-      - -X github.com/boring-registry/boring-registry/version.BuiltBy=goreleaser
+    goos:
+      - linux
+    goarch:
+      - amd64
+
 archives:
-  - name_template: >-
-      {{ .ProjectName }}_
-      {{- .Version }}_
-      {{- title .Os }}_
-      {{- if eq .Arch "amd64" }}x86_64
-      {{- else }}{{ .Arch }}{{ end }}
-checksum:
-  name_template: "checksums.txt"
-snapshot:
-  version_template: "{{ .Tag }}-next"
-changelog:
-  sort: asc
-  filters:
-    exclude:
-      - "^docs:"
-      - "^test:"
+  - formats:
+      - tar.gz
+

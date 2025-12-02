@@ -1,0 +1,97 @@
+stages:
+  - golangci-lint
+  - release
+  # - lint
+  # - package
+  # - upload
+  - build
+  - test
+  - push
+
+include:
+  - component: $CI_SERVER_FQDN/itsg-templates/container-components/build@~latest
+    inputs:
+      build_args: "VERSION=${CI_COMMIT_TAG}"
+  - component: $CI_SERVER_FQDN/itsg-templates/container-components/test@~latest
+  - component: $CI_SERVER_FQDN/itsg-templates/container-components/push@~latest
+
+
+workflow:
+  rules:
+    - if: '$CI_COMMIT_TAG != null ||
+        $CI_PIPELINE_SOURCE == "web" '
+      when: always
+    - when: never
+
+release-test:
+  stage: release
+  needs: []
+  image:
+    name: vanreg.itsg.de/vanoci/goreleaser:2.12.7@sha256:ecc956cb274d0224f5bec2ec4838b24c798470a96513f644dd28ce54421c5da2
+    entrypoint: [""]
+  variables:
+    GITLAB_TOKEN: ${GORELEASER_TOKEN}
+    GIT_DEPTH: 0
+  script:
+    - goreleaser release --clean --snapshot
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: always
+      changes:
+        - main.go
+        - go.mod
+        - go.sum
+        - .goreleaser.yml
+        - internal/**/*
+
+release-full:
+  stage: release
+  image:
+    name: vanreg.itsg.de/vanoci/goreleaser:2.12.7@sha256:ecc956cb274d0224f5bec2ec4838b24c798470a96513f644dd28ce54421c5da2
+    entrypoint: [""]
+  variables:
+    GITLAB_TOKEN: ${GORELEASER_TOKEN}
+    GIT_DEPTH: 0
+  script:
+    - goreleaser release --clean
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 1 hour
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: always
+    - when: never
+
+golangci-lint:
+  stage: golangci-lint
+  cache:
+    key: golangci-cache
+    paths:
+      - .cache
+      - .gocache
+      - .gomodcache
+  image:
+    name: vanreg.itsg.de/vanoci/reviewdog-golangci-lint@sha256:655019539bd272c399880305ce17c6e7317bc1811fcdcc0447977db4c2fd5d9f
+    entrypoint: [""]
+  variables:
+    REVIEWDOG_GITLAB_API_TOKEN: ${REVIEWDOG_TOKEN}
+    GOPROXY: "https://nexus.ccdmz.io/repository/go-proxy,https://proxy.golang.org,direct"
+    GOCACHE: $CI_PROJECT_DIR/.gocache
+    GOMODCACHE: $CI_PROJECT_DIR/.gomodcache
+  before_script:
+    - mkdir -p .cache "$GOCACHE" "$GOMODCACHE"
+    - go env -w GOCACHE="$GOCACHE" GOMODCACHE="$GOMODCACHE"
+    - go mod download
+    - go version
+    - golangci-lint --version
+    - reviewdog -version
+  script:
+    - golangci-lint run --output.text.path stdout --issues-exit-code=0 |
+      reviewdog -f=golangci-lint -reporter=gitlab-mr-discussion -fail-level=error
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: always
+    - if: $CI_COMMIT_BRANCH
+      when: never
+
